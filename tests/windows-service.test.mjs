@@ -24,6 +24,7 @@ import {
   uninstallWindowsTask,
   windowsServicePaths,
   windowsTaskCommandArgs,
+  windowsTaskExecutable,
   windowsTaskXml,
 } from "../server/windows-service.js";
 
@@ -95,6 +96,29 @@ test("Windows Task Scheduler XML is current-user, interactive, limited, and Unic
   assert.match(xml, /C:\\包\\windows-service-entry\.js/);
   assert.doesNotMatch(xml, /HighestAvailable|SYSTEM|<Password>/i);
   assert.equal(isBrowserRelayTaskXml(xml), true);
+});
+
+test("Windows Task Scheduler XML can opt into S4U for a windowless session-0 task", (t) => {  const { paths } = fixture(t);
+  const base = {
+    sid: testSid,
+    nodePath: "C:\\node\\node.exe",
+    serviceEntryPath: "C:\\pkg\\windows-service-entry.js",
+    cliPath: "C:\\pkg\\cli.js",
+    stdoutLog: paths.stdoutLog,
+    stderrLog: paths.stderrLog,
+  };
+
+  assert.match(windowsTaskXml({ ...base, logonType: "S4U" }), /<LogonType>S4U<\/LogonType>/);
+  assert.match(windowsTaskXml({ ...base }), /<LogonType>InteractiveToken<\/LogonType>/);
+
+  const previous = process.env.BROWSER_RELAY_WINDOWS_LOGON_TYPE;
+  process.env.BROWSER_RELAY_WINDOWS_LOGON_TYPE = " S4U ";
+  try {
+    assert.match(windowsTaskXml(base), /<LogonType>S4U<\/LogonType>/);
+  } finally {
+    if (previous == null) delete process.env.BROWSER_RELAY_WINDOWS_LOGON_TYPE;
+    else process.env.BROWSER_RELAY_WINDOWS_LOGON_TYPE = previous;
+  }
 });
 
 test("Windows service install writes UTF-16 XML and uses only schtasks argv calls", (t) => {
@@ -384,6 +408,21 @@ test("Windows task command builders keep paths and names as separate argv", () =
   assert.deepEqual(windowsTaskCommandArgs("run", { taskName: name }), ["/Run", "/TN", name]);
   assert.deepEqual(windowsTaskCommandArgs("end", { taskName: name }), ["/End", "/TN", name]);
   assert.deepEqual(windowsTaskCommandArgs("delete", { taskName: name }), ["/Delete", "/TN", name, "/F"]);
+});
+
+test("windowsTaskExecutable extracts the registered exe so a stale runtime is detectable", () => {
+  assert.equal(
+    windowsTaskExecutable("<Exec><Command>C:\\Program Files\\node.exe</Command></Exec>"),
+    "C:\\Program Files\\node.exe",
+  );
+  assert.equal(
+    windowsTaskExecutable("<Exec><Command>C:\\A &amp; B\\node.exe</Command></Exec>"),
+    "C:\\A & B\\node.exe",
+  );
+  assert.equal(windowsTaskExecutable('<Command>"C:\\quoted\\node.exe"</Command>'), "C:\\quoted\\node.exe");
+  assert.equal(windowsTaskExecutable("<Command>   </Command>"), null);
+  assert.equal(windowsTaskExecutable("<Task></Task>"), null);
+  assert.equal(windowsTaskExecutable(""), null);
 });
 
 // Keep the real runner imported and type-checked on non-Windows CI as well.

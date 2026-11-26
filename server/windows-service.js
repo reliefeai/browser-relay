@@ -16,8 +16,28 @@ function xmlEscape(value) {
     .replace(/'/g, "&apos;");
 }
 
-// Task Scheduler stores Exec.Arguments as one Windows command line. Quote each
-// argv value using the CommandLineToArgvW backslash rules so spaces, ampersands,
+function xmlUnescape(value) {
+  return String(value)
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+// The <Exec><Command> of a registered task is the absolute executable Task
+// Scheduler launches. Install pins the node binary that ran the installer, so a
+// later runtime upgrade leaves the task pointing at a path that may disappear.
+export function windowsTaskExecutable(xml) {
+  const match = /<Command>([\s\S]*?)<\/Command>/i.exec(String(xml || ""));
+  if (!match) return null;
+  const value = xmlUnescape(match[1]).trim();
+  if (!value) return null;
+  // Tolerate an explicitly quoted command in case the XML was written by hand.
+  return /^".*"$/.test(value) ? value.slice(1, -1) : value;
+}
+
+// Task Scheduler stores Exec.Arguments as one Windows command line. Quote each// argv value using the CommandLineToArgvW backslash rules so spaces, ampersands,
 // exclamation marks, parentheses, and trailing slashes survive unchanged.
 export function quoteWindowsArg(value) {
   const input = String(value);
@@ -77,6 +97,7 @@ export function windowsTaskXml({
   stdoutLog,
   stderrLog,
   taskName = WINDOWS_TASK_NAME,
+  logonType = process.env.BROWSER_RELAY_WINDOWS_LOGON_TYPE?.trim() || "InteractiveToken",
 }) {
   if (!/^S-\d-(?:\d+-)+\d+$/i.test(sid)) throw new Error("Could not determine the current Windows user SID");
   const args = windowsTaskArguments({ serviceEntryPath, cliPath, stdoutLog, stderrLog });
@@ -98,7 +119,7 @@ export function windowsTaskXml({
   <Principals>
     <Principal id="Author">
       <UserId>${xmlEscape(sid)}</UserId>
-      <LogonType>InteractiveToken</LogonType>
+      <LogonType>${xmlEscape(logonType)}</LogonType>
       <RunLevel>LeastPrivilege</RunLevel>
     </Principal>
   </Principals>
@@ -286,7 +307,10 @@ export function inspectWindowsTask(options = {}) {
 
 export function currentWindowsSid(options = {}) {
   const runner = options.runner || ((args) => {
-    const result = spawnSync("whoami.exe", args, {
+    // Resolve System32 explicitly: Git Bash / MSYS and similar environments ship
+    // a unix-flavoured whoami.exe earlier on PATH that rejects /user.
+    const systemRoot = process.env.SystemRoot || process.env.windir || "C:\\Windows";
+    const result = spawnSync(join(systemRoot, "System32", "whoami.exe"), args, {
       encoding: "utf8",
       windowsHide: true,
       timeout: 5_000,
