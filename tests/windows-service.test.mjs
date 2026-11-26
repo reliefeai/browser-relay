@@ -97,6 +97,30 @@ test("Windows Task Scheduler XML is current-user, interactive, limited, and Unic
   assert.equal(isBrowserRelayTaskXml(xml), true);
 });
 
+test("Windows Task Scheduler XML can opt into S4U for a windowless session-0 task", (t) => {
+  const { paths } = fixture(t);
+  const base = {
+    sid: testSid,
+    nodePath: "C:\\node\\node.exe",
+    serviceEntryPath: "C:\\pkg\\windows-service-entry.js",
+    cliPath: "C:\\pkg\\cli.js",
+    stdoutLog: paths.stdoutLog,
+    stderrLog: paths.stderrLog,
+  };
+
+  assert.match(windowsTaskXml({ ...base, logonType: "S4U" }), /<LogonType>S4U<\/LogonType>/);
+  assert.match(windowsTaskXml({ ...base }), /<LogonType>InteractiveToken<\/LogonType>/);
+
+  const previous = process.env.BROWSER_RELAY_WINDOWS_LOGON_TYPE;
+  process.env.BROWSER_RELAY_WINDOWS_LOGON_TYPE = " S4U ";
+  try {
+    assert.match(windowsTaskXml(base), /<LogonType>S4U<\/LogonType>/);
+  } finally {
+    if (previous == null) delete process.env.BROWSER_RELAY_WINDOWS_LOGON_TYPE;
+    else process.env.BROWSER_RELAY_WINDOWS_LOGON_TYPE = previous;
+  }
+});
+
 test("Windows service install writes UTF-16 XML and uses only schtasks argv calls", (t) => {
   const { paths } = fixture(t);
   const calls = [];

@@ -77,6 +77,7 @@ export function windowsTaskXml({
   stdoutLog,
   stderrLog,
   taskName = WINDOWS_TASK_NAME,
+  logonType = process.env.BROWSER_RELAY_WINDOWS_LOGON_TYPE?.trim() || "InteractiveToken",
 }) {
   if (!/^S-\d-(?:\d+-)+\d+$/i.test(sid)) throw new Error("Could not determine the current Windows user SID");
   const args = windowsTaskArguments({ serviceEntryPath, cliPath, stdoutLog, stderrLog });
@@ -98,7 +99,7 @@ export function windowsTaskXml({
   <Principals>
     <Principal id="Author">
       <UserId>${xmlEscape(sid)}</UserId>
-      <LogonType>InteractiveToken</LogonType>
+      <LogonType>${xmlEscape(logonType)}</LogonType>
       <RunLevel>LeastPrivilege</RunLevel>
     </Principal>
   </Principals>
