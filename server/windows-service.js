@@ -286,7 +286,10 @@ export function inspectWindowsTask(options = {}) {
 
 export function currentWindowsSid(options = {}) {
   const runner = options.runner || ((args) => {
-    const result = spawnSync("whoami.exe", args, {
+    // Resolve System32 explicitly: Git Bash / MSYS and similar environments ship
+    // a unix-flavoured whoami.exe earlier on PATH that rejects /user.
+    const systemRoot = process.env.SystemRoot || process.env.windir || "C:\\Windows";
+    const result = spawnSync(join(systemRoot, "System32", "whoami.exe"), args, {
       encoding: "utf8",
       windowsHide: true,
       timeout: 5_000,
