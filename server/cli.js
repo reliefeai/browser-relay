@@ -15,6 +15,7 @@ import {
   runWindowsTaskCommand,
   schtasksError,
   windowsServicePaths,
+  windowsTaskExecutable,
 } from "./windows-service.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -208,6 +209,7 @@ function serviceState() {
       checked: state.checked,
       error: state.error,
       conflict: state.checked && state.registered && !state.owned,
+      xml: state.xml || "",
     };
   }
 
@@ -504,6 +506,32 @@ async function doctor(args = []) {
         "Background service is registered with Windows Task Scheduler",
         { registered: true, task: "BrowserRelay" },
       );
+      const registeredExecutable = windowsTaskExecutable(service.xml);
+      if (registeredExecutable && existsSync(registeredExecutable)) {
+        add(
+          "service.executable",
+          "pass",
+          "Registered task points at an installed node executable",
+          { executable: registeredExecutable },
+        );
+      } else if (registeredExecutable) {
+        add(
+          "service.executable",
+          "fail",
+          `Registered task points at a missing executable: ${registeredExecutable}`,
+          { executable: registeredExecutable },
+          "The service will fail to start at logon. Reinstall from the runtime you want to use: browser-relay install"
+            + " (in an elevated shell set BROWSER_RELAY_WINDOWS_LOGON_TYPE=S4U first to stay windowless)",
+        );
+      } else {
+        add(
+          "service.executable",
+          "warn",
+          "Registered task does not expose an executable command",
+          undefined,
+          "Inspect the task with: schtasks /Query /TN BrowserRelay /XML",
+        );
+      }
     } else if (service.loaded) {
       add(
         "service.registration",

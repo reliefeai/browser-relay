@@ -16,8 +16,28 @@ function xmlEscape(value) {
     .replace(/'/g, "&apos;");
 }
 
-// Task Scheduler stores Exec.Arguments as one Windows command line. Quote each
-// argv value using the CommandLineToArgvW backslash rules so spaces, ampersands,
+function xmlUnescape(value) {
+  return String(value)
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+// The <Exec><Command> of a registered task is the absolute executable Task
+// Scheduler launches. Install pins the node binary that ran the installer, so a
+// later runtime upgrade leaves the task pointing at a path that may disappear.
+export function windowsTaskExecutable(xml) {
+  const match = /<Command>([\s\S]*?)<\/Command>/i.exec(String(xml || ""));
+  if (!match) return null;
+  const value = xmlUnescape(match[1]).trim();
+  if (!value) return null;
+  // Tolerate an explicitly quoted command in case the XML was written by hand.
+  return /^".*"$/.test(value) ? value.slice(1, -1) : value;
+}
+
+// Task Scheduler stores Exec.Arguments as one Windows command line. Quote each// argv value using the CommandLineToArgvW backslash rules so spaces, ampersands,
 // exclamation marks, parentheses, and trailing slashes survive unchanged.
 export function quoteWindowsArg(value) {
   const input = String(value);
