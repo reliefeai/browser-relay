@@ -110,3 +110,11 @@ test('remote extension executor exposes the same wait contract as the local rela
   assert.match(background, /'tab_not_found'/);
   assert.match(background, /'wait_evaluation_failed'/);
 });
+
+test('raw CDP lease guard uses the session the relay request acts for', () => {
+  const src = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('async function handleForwardCdpCommand'));
+  assert.match(fn, /const leaseSessionId = typeof msg\?\.params\?\.leaseSessionId === 'string'/);
+  assert.match(fn, /automation\.sessions\.check\(tabId, leaseSessionId\)/);
+  assert.doesNotMatch(fn.slice(0, fn.indexOf('const debuggee')), /sessions\.check\(tabId, undefined\)/);
+});

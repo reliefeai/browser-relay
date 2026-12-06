@@ -86,7 +86,7 @@ test('MCP tool calls map structured relay errors to isError responses', async (t
   assert.equal(payload.status, 404);
 });
 
-test('browser_wait MCP tool forwards the stable wait contract', async (t) => {
+test('browser_wait MCP tool forwards the stable wait contract and the agent session', async (t) => {
   let received = null;
   const relay = await startFakeRelay(t, async (req, res) => {
     let raw = '';
@@ -106,7 +106,7 @@ test('browser_wait MCP tool forwards the stable wait contract', async (t) => {
 
   const child = spawn(process.execPath, ['server/mcp-server.js'], {
     cwd: new URL('..', import.meta.url),
-    env: { ...process.env, BROWSER_RELAY_URL: `http://127.0.0.1:${relay.port}` },
+    env: { ...process.env, BROWSER_RELAY_URL: `http://127.0.0.1:${relay.port}`, BROWSER_RELAY_SESSION: 'agent-1' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   t.after(() => {
@@ -131,6 +131,6 @@ test('browser_wait MCP tool forwards the stable wait contract', async (t) => {
   assert.deepEqual(received, {
     method: 'POST',
     url: '/api/wait',
-    body: { selector: '#ready', state: 'visible', timeoutMs: 5000, pollMs: 100, tabId: 'tab-1' },
+    body: { selector: '#ready', state: 'visible', timeoutMs: 5000, pollMs: 100, tabId: 'tab-1', sessionId: 'agent-1' },
   });
 });

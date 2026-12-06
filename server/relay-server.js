@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { WebSocketServer, WebSocket } from "ws";
 import { SNAPSHOT_JS } from "./snapshot.js";
 import { buildWaitExpression, normalizeWaitOptions } from "../extension/wait.js";
@@ -114,14 +115,20 @@ function waitForExtension(timeoutMs = 3_000) {
 // ---------------------------------------------------------------------------
 // Send CDP command to extension
 // ---------------------------------------------------------------------------
+// The automation session an HTTP request acts for (its `sessionId` query or
+// body field). Legacy tab commands forward it so the extension's lease check
+// lets the session that claimed a tab keep using it. Raw CDP clients have none.
+const leaseContext = new AsyncLocalStorage();
+
 function sendToExtension(method, params, sessionId) {
   const ws = extensionWs;
+  const leaseSessionId = leaseContext.getStore()?.sessionId;
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     return Promise.reject(new ApiError(503, "extension_not_connected", "Extension not connected", { retryable: true }));
   }
   const id = nextExtensionId++;
   commandsSent++;
-  const payload = { id, method: "forwardCDPCommand", params: { method, params, ...(sessionId ? { sessionId } : {}) } };
+  const payload = { id, method: "forwardCDPCommand", params: { method, params, ...(sessionId ? { sessionId } : {}), ...(leaseSessionId ? { leaseSessionId } : {}) } };
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingCommands.delete(id);
@@ -539,7 +546,11 @@ async function readBody(req) {
   }
   const raw = Buffer.concat(chunks).toString("utf-8");
   if (!raw.trim()) return {};
-  try { return JSON.parse(raw); } catch { throw new ApiError(400, "invalid_json", "Invalid JSON in request body"); }
+  let body;
+  try { body = JSON.parse(raw); } catch { throw new ApiError(400, "invalid_json", "Invalid JSON in request body"); }
+  const lease = leaseContext.getStore();
+  if (lease && typeof body?.sessionId === "string" && body.sessionId) lease.sessionId = body.sessionId;
+  return body;
 }
 
 async function ensureExtension() {
@@ -1246,7 +1257,8 @@ const server = createServer(async (req, res) => {
     }
 
     if (handler) {
-      try { await handler(req, res); }
+      const querySession = new URL(req.url, "http://localhost").searchParams.get("sessionId") || undefined;
+      try { await leaseContext.run({ sessionId: querySession }, () => handler(req, res)); }
       catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         const status = err instanceof ApiError ? err.status : 500;

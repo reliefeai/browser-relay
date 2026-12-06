@@ -680,6 +680,8 @@ async function handleForwardCdpCommand(msg) {
   const method = String(msg?.params?.method || '').trim()
   const params = msg?.params?.params || undefined
   const sessionId = typeof msg?.params?.sessionId === 'string' ? msg.params.sessionId : undefined
+  // The automation session the relay request acts for, if any (not a CDP session).
+  const leaseSessionId = typeof msg?.params?.leaseSessionId === 'string' && msg.params.leaseSessionId ? msg.params.leaseSessionId : undefined
 
   if (method === 'BrowserRelay.automation') {
     try { return await automation.request(params.method, params.path, params.body) }
@@ -719,7 +721,7 @@ async function handleForwardCdpCommand(msg) {
   const tabId = bySession?.tabId || (targetId ? getTabByTargetId(targetId) : null) || (() => { for (const [id, tab] of tabs.entries()) { if (tab.state === 'connected') return id } return null })()
 
   if (!tabId) throw new Error(`No attached tab for method ${method}`)
-  automation.sessions.check(tabId, undefined)
+  automation.sessions.check(tabId, leaseSessionId)
 
   const activeTab = tabs.get(tabId)
   if (activeTab) {

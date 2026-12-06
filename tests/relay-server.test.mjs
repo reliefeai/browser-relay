@@ -636,3 +636,26 @@ test('disconnect rejects an in-flight modern request promptly with a structured 
  await waitFor(()=>ext.commands.length>0);ext.ws.close();
  const result=await response;assert.equal(result.status,503);assert.equal(result.body.code,'extension_disconnected');
 });
+
+test('legacy tab commands forward the caller automation session to the extension', async (t) => {
+  const relay = await startRelay(t);
+  const extension = await connectFakeExtension(t, relay.port, (cmd) => {
+    if (cmd.method === 'Runtime.evaluate') return { result: { value: 'ok' } };
+    return {};
+  });
+  extension.announceTab({ sessionId: 'cdp-1', tabId: 't_B7k2Pm9QxL' });
+  await waitFor(async () => (await fetchJson(relay.port, '/api/tabs')).body.tabs?.length === 1);
+
+  const post = (body) => fetchJson(relay.port, '/api/eval', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  assert.equal((await post({ tabId: 't_B7k2Pm9QxL', expression: '1', sessionId: 'agent-a' })).status, 200);
+  assert.equal(extension.commands.at(-1).leaseSessionId, 'agent-a');
+  assert.equal(extension.commands.at(-1).sessionId, 'cdp-1');
+
+  assert.equal((await fetchJson(relay.port, '/api/snapshot?tabId=t_B7k2Pm9QxL&sessionId=agent-b')).status, 200);
+  assert.equal(extension.commands.at(-1).leaseSessionId, 'agent-b');
+
+  assert.equal((await post({ tabId: 't_B7k2Pm9QxL', expression: '1' })).status, 200);
+  assert.equal('leaseSessionId' in extension.commands.at(-1), false);
+});

@@ -299,6 +299,8 @@ After installing the npm package, use `browser-relay-mcp` directly:
 
 The MCP server exposes high-level tools such as `browser_tabs`, `browser_snapshot`, `browser_wait`, `browser_click`, `browser_type`, `browser_key`, and `browser_screenshot`.
 
+Each MCP process acts for one automation session, for its own tools and for the legacy tab tools alike. Set `BROWSER_RELAY_SESSION=<name>` in the MCP server's environment to use a session you choose, for example the same one an agent passes to the CLI with `--session`.
+
 ## HTTP API
 
 The HTTP API is the stable integration surface for code and custom tools. For interactive agent work, prefer the CLI above.

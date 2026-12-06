@@ -17,7 +17,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createTransport } from "./sdk.js";
 import { isAutomationPath, isTaskRequest } from "../extension/protocol.js";
 const callContext=new AsyncLocalStorage(), calls=new Map(), ownedSessions=new Set();
-const defaultSession=`mcp-${randomUUID()}`;
+// Legacy tab tools act for the MCP session too, so a tab it claimed stays usable.
+const LEGACY_TAB_PATHS=new Set(['/api/navigate','/api/snapshot','/api/wait','/api/click','/api/type','/api/key','/api/scroll','/api/screenshot','/api/eval','/api/console','/api/network','/api/network/clear']);
+// BROWSER_RELAY_SESSION lets a launcher share one session between an agent's
+// MCP tools and its CLI calls; otherwise each MCP process gets its own.
+const defaultSession=/^[\w.-]{1,128}$/.test(process.env.BROWSER_RELAY_SESSION||'')?process.env.BROWSER_RELAY_SESSION:`mcp-${randomUUID()}`;
 import { DEFAULT_REMOTE_HOST, parseRemoteDeviceId, remoteHttpBase } from "./remote-protocol.js";
 import { createScriptRuntime, EXEC_DESCRIPTION } from "./script-runtime.js";
 
@@ -45,7 +49,7 @@ async function relayRequest(method, path, body, options = {}) {
   const context=callContext.getStore();
   if (context?.controller.signal.aborted) throw relayToolError(errorPayload('request_cancelled','Request cancelled',{status:409}));
   options={...options,signal:options.signal || context?.controller.signal};
-  if(isAutomationPath(path.split('?')[0]) && !path.startsWith('/api/capabilities')) {
+  if((isAutomationPath(path.split('?')[0]) && !path.startsWith('/api/capabilities')) || LEGACY_TAB_PATHS.has(path.split('?')[0])) {
     const existing=new URL(path,'http://relay.local').searchParams.get('sessionId');
     const sessionId=body?.sessionId || existing || defaultSession;
     if(method==='GET' && !existing) path+=`${path.includes('?')?'&':'?'}sessionId=${encodeURIComponent(sessionId)}`;
