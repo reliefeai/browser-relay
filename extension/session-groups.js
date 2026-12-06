@@ -67,6 +67,9 @@ export function createSessionGroups({
       if (!sessionId) return;
       const tab = await api.tabs.get(tabId);
       if (!tab || tab.pinned) return;
+      // Leave tabs the person already grouped themselves where they are.
+      const ours = new Set(groups.values());
+      if (tab.groupId !== undefined && tab.groupId !== -1 && !ours.has(tab.groupId)) return;
       const key = keyFor(sessionId, tab.windowId);
       let groupId = groups.get(key);
       if (groupId !== undefined) {

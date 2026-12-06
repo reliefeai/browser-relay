@@ -224,3 +224,14 @@ test("a cached group that no longer exists is recreated", async () => {
   assert.equal(groupsOf(state).length, 1);
   assert.notEqual(state.tabs.get(2).groupId, -1);
 });
+
+test("a tab already in the person's own group is left where it is", async () => {
+  const { api, state } = fakeChrome([{ id: 7, windowId: 1, groupId: 55 }]);
+  const groups = createSessionGroups({ api });
+  await groups.claim({ tabId: 7, sessionId: "agent-a" });
+  assert.equal(state.tabs.get(7).groupId, 55);
+  assert.equal(state.calls.some((call) => call.type === "tabs.group"), false);
+  await groups.release(7);
+  assert.equal(state.tabs.get(7).groupId, 55);
+  assert.equal(state.calls.some((call) => call.type === "tabs.ungroup"), false);
+});
