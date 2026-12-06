@@ -24,6 +24,7 @@ const els = {
   remoteCommand: document.getElementById('remoteCommand'),
   copyRemoteCommand: document.getElementById('copyRemoteCommand'),
   remoteStatus: document.getElementById('remoteStatus'),
+  groupSessionTabs: document.getElementById('groupSessionTabs'),
 }
 
 function relayPortValue() {
@@ -108,6 +109,10 @@ async function saveLocalSettings() {
   await chrome.storage.local.set({ relayPort: port, idleDetachSeconds, [IDLE_DETACH_DEFAULT_MIGRATION_KEY]: true })
   return { port, idleDetachSeconds }
 }
+
+els.groupSessionTabs.addEventListener('change', async () => {
+  await chrome.storage.local.set({ groupSessionTabs: els.groupSessionTabs.checked })
+})
 
 els.save.addEventListener('click', async () => {
   const { port } = await saveLocalSettings()
@@ -230,6 +235,7 @@ async function initFromStorage() {
     'remoteControlEnabled',
     'remoteHost',
     'remoteDeviceId',
+    'groupSessionTabs',
     'uiLang',
   ])
 
@@ -238,6 +244,7 @@ async function initFromStorage() {
   window.I18N.apply()
 
   if (result.relayPort) els.relayPort.value = result.relayPort
+  els.groupSessionTabs.checked = result.groupSessionTabs !== false
 
   let idleDetachSeconds = result.idleDetachSeconds
   if (Number.parseInt(String(idleDetachSeconds), 10) === 30 && !result[IDLE_DETACH_DEFAULT_MIGRATION_KEY]) {

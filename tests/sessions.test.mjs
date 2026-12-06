@@ -32,6 +32,24 @@ test("requestSessionId prefers the JSON body, then the query string", () => {
   assert.equal(requestSessionId(undefined, undefined), undefined);
   assert.equal(requestSessionId({ sessionId: "" }, new URLSearchParams()), undefined);
 });
+test("session events mirror claim, handoff, release and stop for tab grouping", () => {
+  const events = [];
+  const s = createSessions({ onEvent: (event) => events.push(event) });
+  s.claim("t_A", "alice", { label: "task one" });
+  s.claim("t_A", "alice", { label: "task one" });
+  s.handoff("t_A", "alice", "bob");
+  s.stop("bob");
+  s.forget("t_GONE");
+
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ["claim", "release", "claim", "release", "forget"],
+  );
+  assert.equal(events[0].label, "task one");
+  assert.equal(events[2].sessionId, "bob");
+  assert.equal(events[2].label, "task one");
+});
+
 test("leases reject competing and anonymous clients, transfer ownership and keep created-tab provenance", () => {
   const s = createSessions();
   s.claim("a", "alice", { created: true });

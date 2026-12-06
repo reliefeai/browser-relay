@@ -17,6 +17,7 @@
     "storage",
     "alarms",
     "downloads",
+    "tabGroups",
     "webNavigation"
   ],
   "host_permissions": [

@@ -4,6 +4,7 @@
 import { SNAPSHOT_JS } from './snapshot.js'
 import { createAutomation } from './automation.js'
 import { requestSessionId } from './sessions.js'
+import { createSessionGroups } from './session-groups.js'
 import { isAutomationPath, PROTOCOL_VERSION, FEATURES } from './protocol.js'
 import { buildWaitExpression, normalizeWaitOptions } from './wait.js'
 import { createRemoteAuthMessageHandler } from './remote-auth.js'
@@ -1807,8 +1808,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   return false
 })
 
+const sessionGroups = createSessionGroups({ api: chrome, log: (line) => console.warn(line) })
+
 const automation = createAutomation({
   onActivity: beginTabActivity,
+  onSessionEvent: (event) => void sessionGroups.handle(event),
   runtimeInfo: executorInfo,
   publicTabId: publicTabIdFor,
   resolveTab: resolveRemoteTabId,

@@ -99,6 +99,23 @@ test('legacy remote tab commands pass the caller session to the tab lease check'
   }
 });
 
+test('session tab groups are wired from leases to the extension', () => {
+  const background = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf-8');
+  const manifest = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url), 'utf-8'));
+  const html = readFileSync(new URL('../extension/options.html', import.meta.url), 'utf-8');
+  const options = readFileSync(new URL('../extension/options.js', import.meta.url), 'utf-8');
+  const i18n = readFileSync(new URL('../extension/i18n.js', import.meta.url), 'utf-8');
+
+  assert.ok(manifest.permissions.includes('tabGroups'));
+  assert.match(background, /import \{ createSessionGroups \} from '\.\/session-groups\.js'/);
+  assert.match(background, /const sessionGroups = createSessionGroups\(\{ api: chrome, log: /);
+  assert.match(background, /onSessionEvent: \(event\) => void sessionGroups\.handle\(event\)/);
+  assert.match(html, /id="groupSessionTabs"/);
+  assert.match(options, /chrome\.storage\.local\.set\(\{ groupSessionTabs: els\.groupSessionTabs\.checked \}\)/);
+  assert.match(options, /els\.groupSessionTabs\.checked = result\.groupSessionTabs !== false/);
+  assert.equal((i18n.match(/groupSessionTabs:/g) || []).length, 2, 'en + zh_CN strings');
+});
+
 test('remote extension executor exposes the same wait contract as the local relay', () => {
   const background = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf-8');
 

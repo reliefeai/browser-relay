@@ -215,6 +215,10 @@ All browser commands accept `--json` for the raw API response and `--tab <id>` t
 
 Every tab command also accepts `--session <name>` (or `sessionId` in the HTTP body/query). Naming the session that owns a claimed tab keeps `navigate/go/open`, `snapshot`, `wait`, `click`, `type`, `key`, `scroll`, `screenshot`, `eval`, `console`, `network` and `download` working for that owner, while other clients still get `tab_claimed`. Unclaimed tabs work with or without a session.
 
+#### Session tab groups
+
+Each managed session's tabs go into a Chrome tab group in the window they live in, titled with the claim label (or the session id) and coloured deterministically from the session id, so a person can see which agent or task owns which tabs. Release moves the tab out, handoff moves it into the receiver's group, and stopping a session ungroups its remaining tabs without closing them. Groups the user made are never touched, grouping never changes the active tab or foreground window, and it is best-effort: if Chrome refuses, the lease and the operation still succeed. Turn it off with the **Group session tabs** toggle in the extension options (`groupSessionTabs` in `chrome.storage.local`, on by default).
+
 ### Remote control (Remote Relay)
 
 To drive this browser from **another machine** — a CI box, a remote agent, a different network — turn on **Remote Relay** in the extension's Options page. The browser connects out to a public relay service (the hosted `relay.linso.ai` by default); nothing listens on a public port and no local server is exposed.
