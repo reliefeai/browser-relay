@@ -1,7 +1,37 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSessions } from "../extension/sessions.js";
+import { createSessions, requestSessionId } from "../extension/sessions.js";
 import { createTaskQueue, pause } from "../extension/tasks.js";
+
+test("legacy tab commands accept the owning session and still block other clients", () => {
+  const s = createSessions();
+  s.claim("t_OWNER", "alice");
+  const guard = (tabId, body, query = new URLSearchParams()) =>
+    s.check(tabId, requestSessionId(body, query));
+
+  // The owner may keep using eval/click/navigate/screenshot/... after claiming,
+  // whether the session id arrives in a POST body or a GET query string.
+  for (const [body, query] of [
+    [{ sessionId: "alice" }, new URLSearchParams()],
+    [{}, new URLSearchParams("sessionId=alice")],
+  ])
+    assert.doesNotThrow(() => guard("t_OWNER", body, query));
+  assert.throws(() => guard("t_OWNER", { sessionId: "bob" }), {
+    code: "tab_claimed",
+  });
+  assert.throws(() => guard("t_OWNER", {}), { code: "tab_claimed" });
+  // Unclaimed tabs keep working for clients that name no session at all.
+  assert.equal(guard("t_FREE", {}), undefined);
+  s.release("t_OWNER", "alice");
+});
+
+test("requestSessionId prefers the JSON body, then the query string", () => {
+  const query = new URLSearchParams("sessionId=from-query");
+  assert.equal(requestSessionId({ sessionId: "from-body" }, query), "from-body");
+  assert.equal(requestSessionId({}, query), "from-query");
+  assert.equal(requestSessionId(undefined, undefined), undefined);
+  assert.equal(requestSessionId({ sessionId: "" }, new URLSearchParams()), undefined);
+});
 test("leases reject competing and anonymous clients, transfer ownership and keep created-tab provenance", () => {
   const s = createSessions();
   s.claim("a", "alice", { created: true });

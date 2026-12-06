@@ -1,5 +1,11 @@
 import { TaskError } from "./tasks.js";
 
+// The session that a request acts for: JSON body first, then the query string.
+export function requestSessionId(body, searchParams) {
+  const value = body?.sessionId ?? searchParams?.get?.("sessionId");
+  return typeof value === "string" && value ? value : undefined;
+}
+
 // Leases coordinate trusted clients sharing Chrome. They are not an access
 // control sandbox against another local debugger or the user themselves.
 export function createSessions({

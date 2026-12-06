@@ -3,6 +3,7 @@
 
 import { SNAPSHOT_JS } from './snapshot.js'
 import { createAutomation } from './automation.js'
+import { requestSessionId } from './sessions.js'
 import { isAutomationPath, PROTOCOL_VERSION, FEATURES } from './protocol.js'
 import { buildWaitExpression, normalizeWaitOptions } from './wait.js'
 import { createRemoteAuthMessageHandler } from './remote-auth.js'
@@ -1216,7 +1217,9 @@ async function executeRemoteApi(method, path, body) {
   }
 
   if (method === 'GET' && p === '/api/tabs') return { status: 200, body: await apiListTabs() }
-  if (!p.startsWith('/api/download')) automation.sessions.check(await resolveRemoteTabId(payload.tabId ?? u.searchParams.get('tabId')), undefined)
+  // Legacy tab commands act for whichever session the caller names, so the
+  // owner of a claimed tab can still use them; everyone else stays blocked.
+  if (!p.startsWith('/api/download')) automation.sessions.check(await resolveRemoteTabId(payload.tabId ?? u.searchParams.get('tabId')), requestSessionId(payload, u.searchParams))
   if (method === 'POST' && p === '/api/eval') return { status: 200, body: await apiEval(payload, u.searchParams) }
   if (method === 'POST' && p === '/api/wait') return await apiWait(payload)
   if (method === 'POST' && p === '/api/navigate') return { status: 200, body: await apiNavigate(payload) }

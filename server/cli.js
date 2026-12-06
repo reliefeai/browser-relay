@@ -1460,6 +1460,7 @@ async function browserApiCommand(cmd, args) {
     case "console": {
       const params = new URLSearchParams();
       addParam(params, "tabId", tabIdFrom(flags));
+      addParam(params, "sessionId", flagValue(flags, "session"));
       addParam(params, "level", flagValue(flags, "level"));
       addParam(params, "limit", flagValue(flags, "limit"));
       if (flagBool(flags, "clear")) params.set("clear", "true");
@@ -1470,6 +1471,7 @@ async function browserApiCommand(cmd, args) {
       if (flagBool(flags, "clear")) {
         const data = await relayRequest("POST", "/api/network/clear", {
           tabId: tabIdFrom(flags),
+          sessionId: flagValue(flags, "session"),
           type: flagValue(flags, "type"),
           method: flagValue(flags, "method"),
           status: flagValue(flags, "status"),
@@ -1483,6 +1485,7 @@ async function browserApiCommand(cmd, args) {
       }
       const params = new URLSearchParams();
       addParam(params, "tabId", tabIdFrom(flags));
+      addParam(params, "sessionId", flagValue(flags, "session"));
       addParam(params, "type", flagValue(flags, "type"));
       addParam(params, "method", flagValue(flags, "method"));
       addParam(params, "status", flagValue(flags, "status"));
@@ -1496,7 +1499,7 @@ async function browserApiCommand(cmd, args) {
     case "go":
     case "open": {
       const url = requireValue(flagValue(flags, "url") || positional[0], "url is required");
-      const data = await relayRequest("POST", "/api/navigate", { url, tabId: tabIdFrom(flags) });
+      const data = await relayRequest("POST", "/api/navigate", { url, tabId: tabIdFrom(flags), sessionId: flagValue(flags, "session") });
       ensureOk(data, json);
       if (json) return printData(data, true);
       console.log(`${data.title || "(untitled)"}\n${data.url || url}`);
@@ -1505,6 +1508,7 @@ async function browserApiCommand(cmd, args) {
     case "snapshot": {
       const params = new URLSearchParams();
       addParam(params, "tabId", tabIdFrom(flags));
+      addParam(params, "sessionId", flagValue(flags, "session"));
       addParam(params, "format", flagValue(flags, "format") || "text");
       addParam(params, "maxLength", flagValue(flags, "max-length", "maxLength"));
       const qs = params.toString();
@@ -1524,6 +1528,7 @@ async function browserApiCommand(cmd, args) {
         timeoutMs: timeoutMs === undefined ? undefined : Number(timeoutMs),
         pollMs: pollMs === undefined ? undefined : Number(pollMs),
         tabId: tabIdFrom(flags),
+        sessionId: flagValue(flags, "session"),
       });
       ensureOk(data, json);
       if (json) return printData(data, true);
@@ -1535,6 +1540,7 @@ async function browserApiCommand(cmd, args) {
       const data = await relayRequest("POST", "/api/click", {
         selector,
         tabId: tabIdFrom(flags),
+        sessionId: flagValue(flags, "session"),
         doubleClick: flagBool(flags, "double", "double-click", "doubleClick"),
         button: flagValue(flags, "button"),
       });
@@ -1549,6 +1555,7 @@ async function browserApiCommand(cmd, args) {
         text,
         selector: flagValue(flags, "selector"),
         tabId: tabIdFrom(flags),
+        sessionId: flagValue(flags, "session"),
         clear: flagBool(flags, "clear"),
         submit: flagBool(flags, "submit"),
       });
@@ -1562,6 +1569,7 @@ async function browserApiCommand(cmd, args) {
       const data = await relayRequest("POST", "/api/key", {
         combo,
         tabId: tabIdFrom(flags),
+        sessionId: flagValue(flags, "session"),
         ctrl: flagBool(flags, "ctrl", "control"),
         alt: flagBool(flags, "alt", "option"),
         shift: flagBool(flags, "shift"),
@@ -1580,6 +1588,7 @@ async function browserApiCommand(cmd, args) {
         direction,
         amount: amount === undefined ? undefined : Number(amount),
         tabId: tabIdFrom(flags),
+        sessionId: flagValue(flags, "session"),
       });
       ensureOk(data, json);
       if (json) return printData(data, true);
@@ -1590,6 +1599,7 @@ async function browserApiCommand(cmd, args) {
       const output = flagValue(flags, "output") || positional[0];
       const params = new URLSearchParams();
       addParam(params, "tabId", tabIdFrom(flags));
+      addParam(params, "sessionId", flagValue(flags, "session"));
       if (flagBool(flags, "full-page", "fullPage")) params.set("fullPage", "true");
       const data = await relayRequest("GET", `/api/screenshot?${params.toString()}`);
       ensureOk(data, json);
@@ -1610,7 +1620,7 @@ async function browserApiCommand(cmd, args) {
     }
     case "eval": {
       const expression = readInput(flags, positional, "expression", "expression");
-      const data = await relayRequest("POST", "/api/eval", { expression, tabId: tabIdFrom(flags) });
+      const data = await relayRequest("POST", "/api/eval", { expression, tabId: tabIdFrom(flags), sessionId: flagValue(flags, "session") });
       ensureOk(data, json);
       if (json) return printData(data, true);
       if (data.exceptionDetails) {
@@ -1628,7 +1638,7 @@ async function browserApiCommand(cmd, args) {
     }
     case "download": {
       const selector = requireValue(flagValue(flags, "selector") || positional.join(" "), "selector is required");
-      const data = await relayRequest("POST", "/api/download", { selector, tabId: tabIdFrom(flags) });
+      const data = await relayRequest("POST", "/api/download", { selector, tabId: tabIdFrom(flags), sessionId: flagValue(flags, "session") });
       ensureOk(data, json);
       if (json) return printData(data, true);
       if (!data.found) throw new Error(`Element not found: ${selector}`);
@@ -1642,6 +1652,7 @@ async function browserApiCommand(cmd, args) {
         filename: flagValue(flags, "filename", "output"),
         saveAs: flagBool(flags, "save-as", "saveAs"),
         conflictAction: flagValue(flags, "conflict-action", "conflictAction"),
+        sessionId: flagValue(flags, "session"),
       });
       ensureOk(data, json);
       if (json) return printData(data, true);
