@@ -112,9 +112,13 @@ work. Stopping cancels pending work and releases claims, not completed actions
 or user tabs. The extension popup shows owners and lets the user stop sessions.
 
 Use `actions --async` for slow jobs and retain the returned task ID. `task <id>
---session <name> --cancel` requests cancellation. Do not mix legacy/CDP commands
-with a claimed tab; release first when deliberately changing clients. User
-cancellation is a stop instruction, not a reason to retry automatically.
+--session <name> --cancel` requests cancellation. Legacy commands (`navigate`,
+`snapshot`, `wait`, `click`, `type`, `key`, `scroll`, `screenshot`, `eval`,
+`console`, `network`, `download`) also take `--session <name>`: with it the
+owning session keeps working on its claimed tab, while other clients still get
+`tab_claimed`. Release before deliberately changing clients; raw CDP does not
+carry a session. User cancellation is a stop instruction, not a reason to retry
+automatically.
 Request cancellation/timeouts retain task IDs and available partial progress.
 Inspect that task before recovery; cancellationError means delivery was not confirmed.
 

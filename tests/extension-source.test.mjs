@@ -79,6 +79,43 @@ test('remote click falls back to DOM click when the controlled tab is in the bac
   assert.match(background, /strategy: 'mouse'/);
 });
 
+test('legacy remote tab commands pass the caller session to the tab lease check', () => {
+  const background = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf-8');
+
+  assert.match(background, /import \{ requestSessionId \} from '\.\/sessions\.js'/);
+  const executor = background.slice(
+    background.indexOf('async function executeRemoteApi'),
+    background.indexOf('async function apiListTabs'),
+  );
+  const guard = executor.match(/if \(!p\.startsWith\('\/api\/download'\)\)[^\n]*\n/);
+  assert.ok(guard, 'legacy lease guard must exist');
+  assert.match(
+    guard[0],
+    /automation\.sessions\.check\(await resolveRemoteTabId\(payload\.tabId \?\? u\.searchParams\.get\('tabId'\)\), requestSessionId\(payload, u\.searchParams\)\)/,
+  );
+  assert.doesNotMatch(guard[0], /, undefined\)/);
+  for (const path of ['/api/eval', '/api/click', '/api/navigate', '/api/snapshot', '/api/screenshot']) {
+    assert.ok(executor.indexOf(guard[0]) < executor.indexOf(path), `${path} is gated`);
+  }
+});
+
+test('session tab groups are wired from leases to the extension', () => {
+  const background = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf-8');
+  const manifest = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url), 'utf-8'));
+  const html = readFileSync(new URL('../extension/options.html', import.meta.url), 'utf-8');
+  const options = readFileSync(new URL('../extension/options.js', import.meta.url), 'utf-8');
+  const i18n = readFileSync(new URL('../extension/i18n.js', import.meta.url), 'utf-8');
+
+  assert.ok(manifest.permissions.includes('tabGroups'));
+  assert.match(background, /import \{ createSessionGroups \} from '\.\/session-groups\.js'/);
+  assert.match(background, /const sessionGroups = createSessionGroups\(\{ api: chrome, log: /);
+  assert.match(background, /onSessionEvent: \(event\) => void sessionGroups\.handle\(event\)/);
+  assert.match(html, /id="groupSessionTabs"/);
+  assert.match(options, /chrome\.storage\.local\.set\(\{ groupSessionTabs: els\.groupSessionTabs\.checked \}\)/);
+  assert.match(options, /els\.groupSessionTabs\.checked = result\.groupSessionTabs !== false/);
+  assert.equal((i18n.match(/groupSessionTabs:/g) || []).length, 2, 'en + zh_CN strings');
+});
+
 test('remote extension executor exposes the same wait contract as the local relay', () => {
   const background = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf-8');
 
@@ -89,4 +126,12 @@ test('remote extension executor exposes the same wait contract as the local rela
   assert.match(background, /'wait_timeout'[\s\S]*408[\s\S]*true/);
   assert.match(background, /'tab_not_found'/);
   assert.match(background, /'wait_evaluation_failed'/);
+});
+
+test('raw CDP lease guard uses the session the relay request acts for', () => {
+  const src = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('async function handleForwardCdpCommand'));
+  assert.match(fn, /const leaseSessionId = typeof msg\?\.params\?\.leaseSessionId === 'string'/);
+  assert.match(fn, /automation\.sessions\.check\(tabId, leaseSessionId\)/);
+  assert.doesNotMatch(fn.slice(0, fn.indexOf('const debuggee')), /sessions\.check\(tabId, undefined\)/);
 });

@@ -136,6 +136,7 @@ export function createAutomation({
   runtimeInfo = () => ({}),
   publicTabId = (id) => id,
   onActivity = () => () => {},
+  onSessionEvent = () => {},
 }) {
   const states = new Map(),
     children = new Map(),
@@ -144,6 +145,7 @@ export function createAutomation({
     cancelTab: queue.cancelTab,
     cancelSession: queue.cancelSession,
     active: queue.active,
+    onEvent: onSessionEvent,
   });
   const heldInputs = new Map();
   const signals = new Map(),

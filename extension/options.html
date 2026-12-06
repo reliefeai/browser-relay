@@ -150,6 +150,9 @@
     .switch input:disabled + .track { opacity: .5; }
     .switch input:focus-visible + .track { box-shadow: 0 0 0 3px var(--accent-soft); }
 
+    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 15px; }
+    .setting-row > label.field { margin: 0; }
+
     .readout-row { display: grid; grid-template-columns: 1fr auto; gap: 9px; margin-top: 6px; align-items: start; }
     .device-id {
       min-height: 42px; padding: 11px 13px; border-radius: 8px;
@@ -216,6 +219,14 @@
           <label class="field" for="idleDetachSeconds" data-i18n-html="idleDetach">Idle auto-detach <span class="note">(sec · 0 = never)</span></label>
           <input type="number" id="idleDetachSeconds" placeholder="600" min="0" max="86400">
         </div>
+      </div>
+
+      <div class="setting-row">
+        <label class="field" for="groupSessionTabs" data-i18n-html="groupSessionTabs">Group session tabs <span class="note">(one tab group per agent task)</span></label>
+        <label class="switch" title="Show each session's tabs in its own Chrome tab group">
+          <input type="checkbox" id="groupSessionTabs">
+          <span class="track"><span class="thumb"></span></span>
+        </label>
       </div>
 
       <div class="actions">

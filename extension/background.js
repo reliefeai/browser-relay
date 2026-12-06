@@ -3,6 +3,8 @@
 
 import { SNAPSHOT_JS } from './snapshot.js'
 import { createAutomation } from './automation.js'
+import { requestSessionId } from './sessions.js'
+import { createSessionGroups } from './session-groups.js'
 import { isAutomationPath, PROTOCOL_VERSION, FEATURES } from './protocol.js'
 import { buildWaitExpression, normalizeWaitOptions } from './wait.js'
 import { createRemoteAuthMessageHandler } from './remote-auth.js'
@@ -679,6 +681,8 @@ async function handleForwardCdpCommand(msg) {
   const method = String(msg?.params?.method || '').trim()
   const params = msg?.params?.params || undefined
   const sessionId = typeof msg?.params?.sessionId === 'string' ? msg.params.sessionId : undefined
+  // The automation session the relay request acts for, if any (not a CDP session).
+  const leaseSessionId = typeof msg?.params?.leaseSessionId === 'string' && msg.params.leaseSessionId ? msg.params.leaseSessionId : undefined
 
   if (method === 'BrowserRelay.automation') {
     try { return await automation.request(params.method, params.path, params.body) }
@@ -718,7 +722,7 @@ async function handleForwardCdpCommand(msg) {
   const tabId = bySession?.tabId || (targetId ? getTabByTargetId(targetId) : null) || (() => { for (const [id, tab] of tabs.entries()) { if (tab.state === 'connected') return id } return null })()
 
   if (!tabId) throw new Error(`No attached tab for method ${method}`)
-  automation.sessions.check(tabId, undefined)
+  automation.sessions.check(tabId, leaseSessionId)
 
   const activeTab = tabs.get(tabId)
   if (activeTab) {
@@ -1216,7 +1220,9 @@ async function executeRemoteApi(method, path, body) {
   }
 
   if (method === 'GET' && p === '/api/tabs') return { status: 200, body: await apiListTabs() }
-  if (!p.startsWith('/api/download')) automation.sessions.check(await resolveRemoteTabId(payload.tabId ?? u.searchParams.get('tabId')), undefined)
+  // Legacy tab commands act for whichever session the caller names, so the
+  // owner of a claimed tab can still use them; everyone else stays blocked.
+  if (!p.startsWith('/api/download')) automation.sessions.check(await resolveRemoteTabId(payload.tabId ?? u.searchParams.get('tabId')), requestSessionId(payload, u.searchParams))
   if (method === 'POST' && p === '/api/eval') return { status: 200, body: await apiEval(payload, u.searchParams) }
   if (method === 'POST' && p === '/api/wait') return await apiWait(payload)
   if (method === 'POST' && p === '/api/navigate') return { status: 200, body: await apiNavigate(payload) }
@@ -1802,8 +1808,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   return false
 })
 
+const sessionGroups = createSessionGroups({ api: chrome, log: (line) => console.warn(line) })
+
 const automation = createAutomation({
   onActivity: beginTabActivity,
+  onSessionEvent: (event) => void sessionGroups.handle(event),
   runtimeInfo: executorInfo,
   publicTabId: publicTabIdFor,
   resolveTab: resolveRemoteTabId,

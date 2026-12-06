@@ -483,6 +483,48 @@ test('wait CLI sends stable options and prints a compact success', async (t) => 
   });
 });
 
+test('legacy tab commands forward --session to the relay', async (t) => {
+  let received = [];
+  const relay = await startFakeRelay(t, async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk.toString();
+    received.push({ method: req.method, url: req.url, body: raw ? JSON.parse(raw) : undefined });
+    const body = JSON.stringify({ ok: true, found: true, entries: [], downloads: [], events: [], data: '' });
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'browser-relay-legacy-session-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const cases = [
+    [['navigate', 'https://example.test', '--tab', 't_A', '--session', 'task-a'], 'POST', '/api/navigate'],
+    [['snapshot', '--tab', 't_A', '--session', 'task-a'], 'GET', '/api/snapshot'],
+    [['wait', '.ready', '--tab', 't_A', '--session', 'task-a'], 'POST', '/api/wait'],
+    [['click', '.ready', '--tab', 't_A', '--session', 'task-a'], 'POST', '/api/click'],
+    [['type', 'hello', '--tab', 't_A', '--session', 'task-a'], 'POST', '/api/type'],
+    [['key', 'Enter', '--tab', 't_A', '--session', 'task-a'], 'POST', '/api/key'],
+    [['scroll', 'down', '--tab', 't_A', '--session', 'task-a'], 'POST', '/api/scroll'],
+    [['screenshot', '--tab', 't_A', '--session', 'task-a', '--output', join(dir, 'page.png')], 'GET', '/api/screenshot'],
+    [['eval', '1+1', '--tab', 't_A', '--session', 'task-a'], 'POST', '/api/eval'],
+    [['console', '--tab', 't_A', '--session', 'task-a'], 'GET', '/api/console'],
+    [['network', '--tab', 't_A', '--session', 'task-a'], 'GET', '/api/network'],
+    [['download', '.ready', '--tab', 't_A', '--session', 'task-a'], 'POST', '/api/download'],
+    [['download-start', 'https://example.test/file', '--session', 'task-a'], 'POST', '/api/download/start'],
+  ];
+
+  for (const [args, method, route] of cases) {
+    received = [];
+    const result = await runCli(t, relay.port, args);
+    assert.equal(result.code, 0, `${args[0]}: ${result.stderr}`);
+    assert.equal(received.length, 1, args[0]);
+    assert.equal(received[0].method, method, args[0]);
+    const url = new URL(received[0].url, 'http://relay.local');
+    assert.equal(url.pathname, route, args[0]);
+    if (method === 'POST') assert.equal(received[0].body?.sessionId, 'task-a', `${args[0]} body`);
+    else assert.equal(url.searchParams.get('sessionId'), 'task-a', `${args[0]} query`);
+  }
+});
+
 test('doctor reports a ready end-to-end browser path as structured JSON', async (t) => {
   const relay = await startFakeRelay(t, (req, res) => {
     assert.ok(['/api/debug','/api/capabilities'].includes(req.url));

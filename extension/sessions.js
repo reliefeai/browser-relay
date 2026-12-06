@@ -1,5 +1,11 @@
 import { TaskError } from "./tasks.js";
 
+// The session that a request acts for: JSON body first, then the query string.
+export function requestSessionId(body, searchParams) {
+  const value = body?.sessionId ?? searchParams?.get?.("sessionId");
+  return typeof value === "string" && value ? value : undefined;
+}
+
 // Leases coordinate trusted clients sharing Chrome. They are not an access
 // control sandbox against another local debugger or the user themselves.
 export function createSessions({
@@ -8,6 +14,7 @@ export function createSessions({
   cancelTab = () => {},
   cancelSession = () => {},
   active = () => [],
+  onEvent = () => {},
 } = {}) {
   const sessions = new Map(),
     claims = new Map(),
@@ -21,6 +28,14 @@ export function createSessions({
     return id;
   };
   const publicClaim = (claim) => claim && { ...claim };
+  // Tab-group listeners are best-effort; a failure must never break a lease.
+  const notify = (event) => {
+    try {
+      onEvent(event);
+    } catch {
+      /* listener errors are the listener's problem */
+    }
+  };
   function stop(id, reason = "session_stopped") {
     valid(id);
     cancelSession(id, reason);
@@ -30,6 +45,7 @@ export function createSessions({
         cancelTab(tabId, reason);
         released.push(publicClaim(claim));
         claims.delete(tabId);
+        notify({ type: "release", tabId });
       }
     sessions.delete(id);
     stopped.set(id, reason);
@@ -70,15 +86,20 @@ export function createSessions({
   function claim(tabId, id, { created = false, label = "" } = {}) {
     valid(id);
     check(tabId, id);
-    if (!claims.has(tabId))
+    const existing = claims.get(tabId),
+      previousLabel = existing?.label ?? "",
+      nextLabel = String(label || previousLabel).slice(0, 100);
+    if (!existing)
       claims.set(tabId, {
         tabId,
         sessionId: id,
         created,
-        label: String(label).slice(0, 100),
+        label: nextLabel,
         claimedAt: now(),
       });
-    if (label) claims.get(tabId).label = String(label).slice(0, 100);
+    else if (label) existing.label = nextLabel;
+    if (!existing || nextLabel !== previousLabel)
+      notify({ type: "claim", tabId, sessionId: id, label: nextLabel });
     return {
       ...publicClaim(claims.get(tabId)),
       expiresAt: sessions.get(id).expiresAt,
@@ -94,6 +115,7 @@ export function createSessions({
       );
     const result = publicClaim(claims.get(tabId));
     claims.delete(tabId);
+    notify({ type: "release", tabId });
     return result;
   }
   function handoff(tabId, id, toSessionId) {
@@ -118,7 +140,10 @@ export function createSessions({
     touch,
     stop,
     sweep,
-    forget: (tabId) => claims.delete(tabId),
+    forget: (tabId) => {
+      claims.delete(tabId);
+      notify({ type: "forget", tabId });
+    },
     list: () => {
       sweep();
       return [...claims.values()].map((c) => ({
