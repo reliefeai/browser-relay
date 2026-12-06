@@ -213,6 +213,8 @@ browser-relay eval --stdin < script.js
 
 All browser commands accept `--json` for the raw API response and `--tab <id>` to target a specific tab. When `--json` is used, a failed command prints the structured error payload and exits non-zero.
 
+Every tab command also accepts `--session <name>` (or `sessionId` in the HTTP body/query). Naming the session that owns a claimed tab keeps `navigate/go/open`, `snapshot`, `wait`, `click`, `type`, `key`, `scroll`, `screenshot`, `eval`, `console`, `network` and `download` working for that owner, while other clients still get `tab_claimed`. Unclaimed tabs work with or without a session.
+
 ### Remote control (Remote Relay)
 
 To drive this browser from **another machine** — a CI box, a remote agent, a different network — turn on **Remote Relay** in the extension's Options page. The browser connects out to a public relay service (the hosted `relay.linso.ai` by default); nothing listens on a public port and no local server is exposed.
@@ -296,6 +298,8 @@ After installing the npm package, use `browser-relay-mcp` directly:
 ```
 
 The MCP server exposes high-level tools such as `browser_tabs`, `browser_snapshot`, `browser_wait`, `browser_click`, `browser_type`, `browser_key`, and `browser_screenshot`.
+
+Each MCP process acts for one automation session, for its own tools and for the legacy tab tools alike. Set `BROWSER_RELAY_SESSION=<name>` in the MCP server's environment to use a session you choose, for example the same one an agent passes to the CLI with `--session`.
 
 ## HTTP API
 
