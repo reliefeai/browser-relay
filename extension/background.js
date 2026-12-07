@@ -7,10 +7,14 @@ import { isAutomationPath, PROTOCOL_VERSION, FEATURES } from './protocol.js'
 import { buildWaitExpression, normalizeWaitOptions } from './wait.js'
 import { createRemoteAuthMessageHandler } from './remote-auth.js'
 import { createActivityTracker, createTabActivityRenderer, isUserCdpCommand } from './activity.js'
+import { BUILD_VERSION } from './build-info.js'
 
 const DEFAULT_PORT = 18795
 const executorInstanceId = crypto.randomUUID()
-const executorInfo = () => ({extensionVersion:chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version, runtimeId:executorInstanceId, protocolVersion:PROTOCOL_VERSION, features:FEATURES})
+// `build` is the version compiled into this running code. Chrome can keep
+// running old code after the files on disk change, while getManifest() already
+// reports the new version, so only `build` shows what is really running.
+const executorInfo = () => ({extensionVersion:chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version, build:BUILD_VERSION, runtimeId:executorInstanceId, protocolVersion:PROTOCOL_VERSION, features:FEATURES})
 const DEFAULT_REMOTE_HOST = 'https://relay.linso.ai'
 // Soft-detach a tab's debugger after this many idle seconds so Chrome's
 // "started debugging this browser" infobar disappears while inactive.
@@ -247,11 +251,13 @@ async function ensureRelayConnection() {
     // npm upgrade while Chrome kept the old code in memory. Reload once per
     // relay version to pick up the new files — the guard prevents a reload
     // loop when the extension is loaded from elsewhere (e.g. a dev checkout).
-    const myVersion = chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version
-    if (relayInfo?.version && relayInfo.version !== myVersion) {
+    // Compare the code's own build, not the manifest: the manifest can be new
+    // while the running code is not. Up to two reloads per relay version.
+    if (relayInfo?.version && relayInfo.version !== BUILD_VERSION) {
       const stored = await chrome.storage.local.get('reloadedForRelayVersion')
-      if (stored.reloadedForRelayVersion !== relayInfo.version) {
-        await chrome.storage.local.set({ reloadedForRelayVersion: relayInfo.version })
+      const tries = stored.reloadedForRelayVersion === relayInfo.version ? (stored.reloadTries || 1) : 0
+      if (tries < 2) {
+        await chrome.storage.local.set({ reloadedForRelayVersion: relayInfo.version, reloadTries: tries + 1 })
         chrome.runtime.reload()
         throw new Error('Reloading extension to pick up new version')
       }

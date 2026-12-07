@@ -636,3 +636,16 @@ test('disconnect rejects an in-flight modern request promptly with a structured 
  await waitFor(()=>ext.commands.length>0);ext.ws.close();
  const result=await response;assert.equal(result.status,503);assert.equal(result.body.code,'extension_disconnected');
 });
+
+test('debug flags an extension whose running code is from another build',async t=>{
+ const relay=await startRelay(t);const ext=await connectFakeExtension(t,relay.port,()=>({}));
+ const version=(await fetchJson(relay.port,'/api/debug')).body.version;
+ const hello=(params)=>ext.ws.send(JSON.stringify({method:'BrowserRelay.hello',params:{protocolVersion:2,extensionVersion:version,features:['read'],...params}}));
+ hello({runtimeId:'old-code'});
+ await waitFor(async()=> (await fetchJson(relay.port,'/api/debug')).body.executor?.runtimeId==='old-code');
+ assert.equal((await fetchJson(relay.port,'/api/debug')).body.stale,true);
+ hello({runtimeId:'new-code',build:version});
+ await waitFor(async()=> (await fetchJson(relay.port,'/api/debug')).body.executor?.runtimeId==='new-code');
+ const debug=(await fetchJson(relay.port,'/api/debug')).body;
+ assert.equal(debug.stale,false);assert.equal(debug.executor.build,version);
+});

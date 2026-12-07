@@ -10,6 +10,9 @@ import { buildWaitExpression, normalizeWaitOptions } from "../extension/wait.js"
 import { createCdpBridge } from "./cdp-bridge.js";
 import { isAutomationPath, isTaskRequest, PROTOCOL_VERSION } from "../extension/protocol.js";
 let executorInfo = null;
+// True when the connected extension runs code from another release than this
+// relay (older builds don't report `build` at all).
+const executorStale = () => !!executorInfo && executorInfo.build !== RELAY_VERSION;
 
 // ---------------------------------------------------------------------------
 // Config
@@ -389,7 +392,7 @@ function onExtensionMessage(data) {
   if (msg?.method === 'BrowserRelay.hello') {
     const info=msg.params;
     if (Number.isInteger(info?.protocolVersion) && typeof info.extensionVersion==='string' && typeof info.runtimeId==='string' && Array.isArray(info.features))
-      executorInfo={protocolVersion:info.protocolVersion,extensionVersion:info.extensionVersion,runtimeId:info.runtimeId,features:info.features};
+      executorInfo={protocolVersion:info.protocolVersion,extensionVersion:info.extensionVersion,...(typeof info.build==='string'?{build:info.build}:{}),runtimeId:info.runtimeId,features:info.features};
     return;
   }
   if (msg?.method === "pong") return;
@@ -1214,7 +1217,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && path === "/api/debug") {
       const tabCount = connectedTargets.size;
       const uptimeSeconds = Math.floor((Date.now() - serverStartTime) / 1000);
-      return jsonResponse(res, 200, { ok: true, version: RELAY_VERSION, host: RELAY_HOST, port: RELAY_PORT, connected: extensionConnected(), tabCount, uptimeSeconds, commandsSent, executor:executorInfo });
+      return jsonResponse(res, 200, { ok: true, version: RELAY_VERSION, host: RELAY_HOST, port: RELAY_PORT, connected: extensionConnected(), tabCount, uptimeSeconds, commandsSent, executor:executorInfo, stale:executorStale() });
     }
 
     const routeMap = {
