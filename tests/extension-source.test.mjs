@@ -90,3 +90,11 @@ test('remote extension executor exposes the same wait contract as the local rela
   assert.match(background, /'tab_not_found'/);
   assert.match(background, /'wait_evaluation_failed'/);
 });
+
+test('extension checks and reports the build compiled into its code, not only the manifest', () => {
+  const src = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
+  assert.match(src, /import \{ BUILD_VERSION \} from '\.\/build-info\.js'/);
+  assert.match(src, /build:BUILD_VERSION/);
+  assert.match(src, /relayInfo\.version !== BUILD_VERSION/);
+  assert.match(src, /if \(tries < 2\)/);
+});

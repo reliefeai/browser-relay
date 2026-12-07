@@ -51,6 +51,7 @@ test('agent marketplace manifests follow the package version and standard skill 
       assert.equal(readJson(path).version_name,pkg.version);
     } else assert.equal(readJson(path).version, pkg.version, path);
   }
+  assert.match(readFileSync(join(root, 'extension/build-info.js'), 'utf8'), new RegExp(`BUILD_VERSION = "${pkg.version.replace(/[.]/g, '\\.')}"`));
   assert.ok(existsSync(join(root, 'skills/browser-relay/SKILL.md')));
   assert.ok(pkg.files.includes('skills/'));
 });
